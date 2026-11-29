@@ -1,0 +1,34 @@
+name: build
+
+# 默认不自动跑（改成只能手动触发）。想编的时候到 Actions 页面点 "Run workflow"，
+# 或者把下面 workflow_dispatch 之外的触发条件取回来部署。
+#
+# 上游 native 依赖不稳、磁盘分配，必须先编：LAME → FFmpeg → iSH → rootfs → rclone。
+# 每个依赖单独立一个 step，失败时自动把该脚本日志尾部提交回 build-report.md。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  LOGDIR: ${{ github.workspace }}/logs
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+          fetch-depth: 0
+
+      - name: Checkout upstream
+        run: |
+          git clone --depth 1 --recursive --shallow-submodules \
+            https://github.com/OpenMinis/OpenMinis.git upstream
+          cd upstream && git log -1 --format='upstream %h %ci'
+          echo "SUBMODULES:"; git submodule status || true
+
+      - name: Toolchain
