@@ -1,0 +1,10 @@
+# 构建产物
+build/
+DerivedData/
+__pycache__/
+*.pyc
+
+# 本地临时
+*.ipa
+.DS_Store
+.DS_Store?
