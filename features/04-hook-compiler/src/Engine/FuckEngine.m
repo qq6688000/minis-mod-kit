@@ -15,6 +15,15 @@
 //    methodSwizzle 外，blockMethod 与 flexOverride 在纯数据驱动下只能映射成固定行为
 //    （见下），无法执行任意表达式。要更强的能力，请把逻辑编进引擎本体。
 //
+//  构建（已验证可用，iSH/Alpine + Apple SDK + ld64.lld）：
+//    clang -arch arm64 -target arm64-apple-ios15.0 \
+//          -isysroot <iPhoneOS?.sdk> -fobjc-arc -fblocks -O2 -c FuckEngine.m -o FuckEngine.o
+//    ld64.lld -dylib -arch arm64 -platform_version ios 15.0 15.0 \
+//          -syslibroot <SDK> -install_name @rpath/FuckEngine.dylib \
+//          -framework Foundation -lSystem -L<SDK>/usr/lib \
+//          -o FuckEngine.dylib FuckEngine.o FuckEngineStub.o
+//    ldid -S FuckEngine.dylib
+//
 //  GPL-3.0
 //
 
@@ -24,8 +33,9 @@
 #import <mach-o/getsect.h>
 #import <stdarg.h>
 
-static NSString *const kEngineSectionName = "__fuckeng_hk";
-static NSString *const kEngineSegmentName = "__DATA";
+// 注意：getsectiondata 接受 C 字符串，不能是 NSString 字面量（会导致 link error / 语法错误）
+static const char *const kEngineSectionName = "__fuckeng_hk";
+static const char *const kEngineSegmentName = "__DATA";
 
 static NSMutableDictionary<NSString *, NSValue *> *gOriginals;   // "Class.sel" -> IMP
 static NSMutableArray<NSString *> *gLog;
@@ -47,8 +57,8 @@ static BOOL FuckEngineReadConfig(NSData **outData) {
         if (raw == NULL || raw->magic != MH_MAGIC_64) continue;
         const struct mach_header_64 *candidate = (const struct mach_header_64 *)raw;
         unsigned long size = 0;
-        const uint8_t *section = getsectiondata(candidate, kEngineSegmentName.UTF8String,
-                                                kEngineSectionName.UTF8String, &size);
+        const uint8_t *section = getsectiondata(candidate, kEngineSegmentName,
+                                                kEngineSectionName, &size);
         if (section && size > 0) {
             *outData = [NSData dataWithBytes:section length:size];
             return YES;
@@ -63,10 +73,7 @@ static BOOL FuckEngineReadConfig(NSData **outData) {
 static IMP FuckEngineMakeConstantIMP(NSString *raw, const char *typeEncoding) {
     char type = typeEncoding ? typeEncoding[0] : '@';
     switch (type) {
-        case '@': {
-            id value = raw.length ? raw : nil;
-            return imp_implementationWithBlock(^id(id _self, ...) { return value; });
-        }
+        case '@':
         case '#': {
             id value = raw.length ? raw : nil;
             return imp_implementationWithBlock(^id(id _self, ...) { return value; });
